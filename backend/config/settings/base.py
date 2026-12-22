@@ -297,3 +297,13 @@ SOCIALACCOUNT_PROVIDERS = {
 }
 
 SITE_ID = 1
+import os
+
+# Redis & LLM 异步预标注配置
+REDIS_URL = os.environ.get("REDIS_URL", "redis://127.0.0.1:6379/0")
+LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "mock")  # "mock" 或 "openai"
+LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
+LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "https://api.deepseek.com")
+LLM_MODEL = os.environ.get("LLM_MODEL", "deepseek-chat")
+LLM_PRELABEL_TIMEOUT = int(os.environ.get("LLM_PRELABEL_TIMEOUT", "30"))
+LLM_PRELABEL_PROGRESS_TTL = int(os.environ.get("LLM_PRELABEL_PROGRESS_TTL", "86400"))
