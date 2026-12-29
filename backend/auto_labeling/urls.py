@@ -6,6 +6,8 @@ from .views import (
     ConfigList,
     LabelExtractorTesting,
     LabelMapperTesting,
+    PrelabelStatusAPI,
+    PrelabelSubmitAPI,
     RestAPIRequestTesting,
     TemplateDetailAPI,
     TemplateListAPI,
@@ -32,6 +34,16 @@ urlpatterns = [
     ),
     path(
         route="auto-labeling/label-mapper-testing", view=LabelMapperTesting.as_view(), name="auto_labeling_mapping_test"
+    ),
+    path(
+        route="auto-labeling/prelabel",
+        view=PrelabelSubmitAPI.as_view(),
+        name="auto_labeling_prelabel",
+    ),
+    path(
+        route="auto-labeling/prelabel/<str:task_id>",
+        view=PrelabelStatusAPI.as_view(),
+        name="auto_labeling_prelabel_status",
     ),
     path(route="auto-labeling", view=AutomatedLabeling.as_view(), name="auto_labeling"),
 ]
