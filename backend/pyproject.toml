@@ -43,6 +43,7 @@ dependencies = [
     "drf-yasg>=1.21.11,<2",
     "pandas>=2.3.3,<3",
     "waitress>=3.0.2,<4",
+    "redis (==8.2.1)",
 ]
 
 [project.urls]
