@@ -35,3 +35,16 @@ class AutoLabelingConfigSerializer(serializers.ModelSerializer):
                 "You need to correctly specify the required fields: {}".format(required_fields)
             )
         return data
+class PrelabelSubmitSerializer(serializers.Serializer):
+    TASK_CHOICES = (("Category", "Category"), ("Span", "Span"), ("Text", "Text"))
+
+    example_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        required=False,
+        allow_empty=False,
+        max_length=500,
+    )
+    task_type = serializers.ChoiceField(choices=TASK_CHOICES, required=False)
+    skip_labeled = serializers.BooleanField(default=True)
+    limit = serializers.IntegerField(min_value=1, max_value=500, default=100)
+    dry_run = serializers.BooleanField(default=False)

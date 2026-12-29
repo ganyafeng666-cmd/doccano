@@ -1,5 +1,10 @@
 import json
+import uuid
 
+from .celery_tasks import get_candidate_labels, prelabel_examples_task, resolve_task_type
+from .pipeline.llm_client import LLMClient
+from .pipeline.progress import get_progress, init_progress, save_progress
+from .serializers import AutoLabelingConfigSerializer, PrelabelSubmitSerializer
 import botocore.exceptions
 import requests
 from auto_labeling_pipeline.mappings import MappingTemplate
@@ -160,3 +165,88 @@ class AutomatedLabeling(generics.CreateAPIView):
             labels = execute_pipeline(example.data, config=config)
             labels.save(project, example, self.request.user)
         return Response({"ok": True}, status=status.HTTP_201_CREATED)
+class PrelabelSubmitAPI(APIView):
+    permission_classes = [IsAuthenticated & IsProjectAdmin]
+
+    def post(self, request: Request, *args, **kwargs):
+        serializer = PrelabelSubmitSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        params = serializer.validated_data
+
+        project = get_object_or_404(Project, pk=self.kwargs["project_id"])
+        if not project.is_text_project:
+            return Response(
+                {"detail": "当前异步 LLM 预标注仅支持文本项目。"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            task_type = resolve_task_type(project, params.get("task_type"))
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        if task_type in ("Category", "Span") and not get_candidate_labels(project, task_type):
+            return Response(
+                {"detail": f"请先在项目中配置 {task_type} 标签类型后再发起预标注。"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if "example_ids" in params:
+            example_ids = list(
+                project.examples.filter(pk__in=params["example_ids"]).order_by("id").values_list("id", flat=True)
+            )
+        else:
+            example_ids = list(
+                project.examples.order_by("id").values_list("id", flat=True)[: params["limit"]]
+            )
+
+        if not example_ids:
+            return Response({"detail": "未找到可处理的样本。"}, status=status.HTTP_400_BAD_REQUEST)
+
+        client = LLMClient.from_settings()
+        task_id = str(uuid.uuid4())
+        initial_state = init_progress(
+            task_id=task_id,
+            project_id=project.id,
+            task_type=task_type,
+            total=len(example_ids),
+            provider=client.provider,
+            model=client.model,
+            skip_labeled=params["skip_labeled"],
+            dry_run=params["dry_run"],
+        )
+
+        try:
+            prelabel_examples_task.apply_async(
+                kwargs={
+                    "project_id": project.id,
+                    "user_id": request.user.id,
+                    "example_ids": example_ids,
+                    "task_type": task_type,
+                    "skip_labeled": params["skip_labeled"],
+                    "dry_run": params["dry_run"],
+                },
+                task_id=task_id,
+            )
+        except Exception as exc:
+            initial_state["status"] = "FAILURE"
+            initial_state["errors"].append(f"任务入队失败: {exc}")
+            save_progress(initial_state)
+            return Response(
+                {"detail": "异步任务入队失败，请检查 RabbitMQ 与 Celery Worker 状态。"},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        return Response(initial_state, status=status.HTTP_202_ACCEPTED)
+
+
+class PrelabelStatusAPI(APIView):
+    permission_classes = [IsAuthenticated & IsProjectMember]
+
+    def get(self, request: Request, *args, **kwargs):
+        task_id = self.kwargs["task_id"]
+        project_id = int(self.kwargs["project_id"])
+        data = get_progress(task_id)
+        if not data or int(data.get("project_id", -1)) != project_id:
+            return Response({"detail": "未找到对应的预标注任务。"}, status=status.HTTP_404_NOT_FOUND)
+        return Response(data, status=status.HTTP_200_OK)

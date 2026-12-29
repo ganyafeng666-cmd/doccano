@@ -9,6 +9,12 @@
 
 doccano is an open-source text annotation tool for humans. It provides annotation features for text classification, sequence labeling, and sequence to sequence tasks. You can create labeled data for sentiment analysis, named entity recognition, text summarization, and so on. Just create a project, upload data, and start annotating. You can build a dataset in hours.
 
+## 二次开发扩展（`feat/enterprise-upgrade`）
+
+基于 Doccano 后端新增异步 LLM 预标注链路（Celery + RabbitMQ + Redis 进度缓存与 `django-db` 降级、`Retry-After`/指数退避、`dry_run` 预览与 `Span` 偏移对齐，32 条单测通过）。
+
+详见：[backend/auto_labeling/README.md](./backend/auto_labeling/README.md)
+
 ## Demo
 
 To try doccano, follow the installation instructions in the [Usage](#usage) section below. The animation shows an example of the annotation interface.
